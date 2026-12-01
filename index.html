@@ -870,6 +870,19 @@ html.lf-lock,html.lf-lock body{overflow:auto;}
 }
 
 
+
+/* ═══ Journey hub on phones: only the cards linked to the selected stage, with a way back up ═══ */
+.hub-mlabel,.hub-mback{display:none;}
+@media(max-width:820px){
+  .hub-right{scroll-margin-top:16px;}
+  .hub-right .sb-cards .pw-card:not(.active){display:none;}
+  .hub-mlabel{display:flex;flex-direction:column;gap:4px;margin:4px 0 14px;}
+  .hub-mlabel .hm-k{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.55);}
+  .hub-mlabel .hm-v{font-size:17px;font-weight:700;color:#fff;padding-left:10px;border-left:3px solid var(--sc,#5DA6DE);line-height:1.3;}
+  .hub-mback{display:inline-flex;align-items:center;gap:6px;margin:16px auto 0;padding:11px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#fff;font:600 14px/1 inherit;font-family:inherit;cursor:pointer;}
+  .hub-right{display:flex;flex-direction:column;}
+}
+
 /* ═══ QA fixes: wider finder, wrapping answers, spaced blocks, dropdown that can open upwards ═══ */
 #sfinder .sf-in{max-width:1180px;}
 #sfinder .sentence{max-width:none;line-height:1.9;}
@@ -1035,8 +1048,10 @@ html.lf-lock,html.lf-lock body{overflow:auto;}
           </div>
         </div>
         <div class="vconn"><span></span></div>
-        <div class="hub-right">
+        <div class="hub-right" id="hub-right">
+          <div class="hub-mlabel" id="hub-mlabel"></div>
           <div class="sb-cards" id="sb-cards"></div>
+          <button type="button" class="hub-mback" onclick="hubBackToStages()">&uarr; Change journey stage</button>
         </div>
       </div>
     </div>
@@ -1330,6 +1345,7 @@ function renderHub(){
   const stages=activeStages(), s=stages[curStage];
   document.getElementById("sb-q").innerHTML=`<span class="sb-prob">${s.problem}</span><span class="sb-head">${s.headline}</span>`;
   renderProduct(s);
+  const ml=document.getElementById("hub-mlabel");if(ml)ml.innerHTML=`<span class="hm-k">Solutions for</span><span class="hm-v" style="--sc:${stageColor()}">${s.label}</span>`;
   const on=new Set(s.cards||[]), col=stageColor();
   journeyCards(ORG[curOrg]).forEach(id=>{const el=document.getElementById("pw-"+id);if(!el)return;const a=on.has(id);el.classList.toggle("active",a);if(a)el.style.setProperty("--sc",col);else el.style.removeProperty("--sc");});
   requestAnimationFrame(drawCords);
@@ -1361,7 +1377,14 @@ function drawCords(){
   });
   svg.innerHTML=base+lit;
 }
-function goStage(i){curStage=i;renderLeft();renderHub();}
+function goStage(i){curStage=i;renderLeft();renderHub();if(window.innerWidth<=820)hubScrollToCards();}
+function pageTopGap(){const t=document.querySelector(".topbar");if(t){const cs=getComputedStyle(t);if(cs.position==="fixed"||cs.position==="sticky"){const r=t.getBoundingClientRect();if(r.bottom>0)return r.bottom+12;}}return 16;}
+function hubScrollToCards(){requestAnimationFrame(()=>{const t=document.getElementById("hub-right");if(!t)return;
+  const sm=!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+  window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+window.pageYOffset-pageTopGap()),behavior:sm?"smooth":"auto"});});}
+function hubBackToStages(){const t=document.getElementById("hub-left");if(!t)return;
+  window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+window.pageYOffset-pageTopGap()-12),behavior:"smooth"});
+  const a=t.querySelector(".jrn-card.active");if(a)setTimeout(()=>{try{a.focus({preventScroll:true});}catch(e){}},500);}
 function pickOrg(key,el){
   curOrg=key;curStage=0;
   document.querySelectorAll(".s3-tab").forEach(t=>t.classList.remove("active"));
@@ -1758,7 +1781,16 @@ function sfDraw() {
   sf$("sf-result").innerHTML = '<div class="res-card"><div class="res-eyebrow">Your PeopleOS · ' + sfEsc(journey.name) + '</div><div class="res-h">Here\'s your journey and stack.</div><div class="res-tl">' + tl + '</div><div class="res-cards">' + cards + '</div><div class="res-note">' + fmt(note) + '</div>' +
     '<div class="res-cta"><div><div class="res-cta-q">' + sfEsc(M.ctaQ || "Want help turning this into a plan?") + '</div><div class="res-cta-s">' + sfEsc(M.ctaS || "") + '</div></div><button type="button" class="cta-btn" onclick="openLeadForm()">Get in Touch with our team <span aria-hidden="true">&rarr;</span></button></div></div>';
   sf$("sf-result").classList.add("show");
-  try { sf$("sf-result").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) { }
+  sfScrollToResult();
+}
+function sfScrollToResult() {
+  var el = sf$("sf-result"), smooth = !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function go(b) { var y = el.getBoundingClientRect().top + window.pageYOffset - (typeof pageTopGap === "function" ? pageTopGap() : 16); window.scrollTo({ top: Math.max(0, y), behavior: b }); return y; }
+  requestAnimationFrame(function () {
+    var want = go(smooth ? "smooth" : "auto"), max = document.documentElement.scrollHeight - window.innerHeight;
+    /* if the page was too short while the box was still opening, finish the scroll once it has opened */
+    if (want > max + 2) setTimeout(function () { if (Math.abs(el.getBoundingClientRect().top - (typeof pageTopGap === "function" ? pageTopGap() : 16)) > 24) go(smooth ? "smooth" : "auto"); }, 650);
+  });
 }
 function sfShowMessage(html) { sf$("sf-result").innerHTML = '<div class="res-card">' + html + '</div>'; sf$("sf-result").classList.add("show"); }
 sf$("sf-revealBtn").addEventListener("click", function () {
