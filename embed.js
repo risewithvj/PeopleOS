@@ -15,7 +15,9 @@
   window.__peopleosLoaded = true;
 
   var me = document.currentScript || document.querySelector('script[src*="embed.js"]');
-  var BASE = mount.getAttribute("data-src") || (me && me.src ? me.src.replace(/[^\/]*$/, "") : "https://risewithvj.github.io/PeopleOS/");
+  var HOME = "https://risewithvj.github.io/PeopleOS/";
+  /* speed plugins can move this script to the website's own cache, so only trust its address if it is still on GitHub */
+  var BASE = mount.getAttribute("data-src") || (me && /github\.io\//.test(me.src) ? me.src.replace(/[^\/]*$/, "") : HOME);
   var PAGE = mount.getAttribute("data-page") || "index.html";
   var SCOPE = ":is(#peopleos-app,#peopleos-portal):not(#_pos)";          /* 2-id weight: beats theme styles */
   var RESET = ":where(#peopleos-app,#peopleos-portal) :not(svg,svg *):not(#_pr):not(._a):not(._b):not(._c)";
@@ -37,7 +39,8 @@
     .catch(function (e) {
       console.error("PeopleOS: could not load", e);
       mount.innerHTML = '<div style="min-height:60vh;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:500 16px/1.6 Arial,sans-serif;color:#fff">' +
-        '<div>PeopleOS could not load right now.<br><a href="' + BASE + '" style="color:#5DA6DE">Open PeopleOS</a></div></div>';
+        '<div>PeopleOS could not load right now.<br><a href="' + HOME + 'index-with-header.html" style="color:#5DA6DE">Open PeopleOS</a>' +
+        '<div style="margin-top:10px;font-size:12px;opacity:.55">' + String(e && e.message || e).replace(/</g, "&lt;") + ' · ' + BASE + PAGE + '</div></div></div>';
     });
 
   /* ── CSS helpers ── */
@@ -173,6 +176,7 @@
     }
     document.documentElement.classList.add("peopleos-host");
     hostFixes();
+    if (/^(1|true|yes)$/i.test(mount.getAttribute("data-hide-floating") || "")) hideFloating();
 
     /* run the page scripts in order; "load" handlers run straight away (the page has already loaded) */
     var add = window.addEventListener, done = document.readyState === "complete";
@@ -195,6 +199,56 @@
     minor(); document.addEventListener("cookiegate:consent", minor);
     if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t && mount.contains(t) && typeof window.posScrollToEl === "function") setTimeout(function () { window.posScrollToEl(t, 0); }, 300); }
     document.dispatchEvent(new CustomEvent("peopleos:ready"));
+  }
+
+
+  /* ── optional: hide the website's floating corner buttons (WhatsApp, chat) on this page only ── */
+  function hideFloating() {
+    var KEEP = /cookie|consent|gdpr|dpdp|cmplz|cookiegate|privacy|fraud|wpadminbar|peopleos/i;
+    var KNOWN = 'a[href*="wa.me/"],a[href*="api.whatsapp.com"],a[href*="web.whatsapp.com"],.joinchat,#ht-ctc-chat,.ht-ctc,.wa__btn_popup,.wa__popup_chat_box,.qlwapp,' +
+      '.wh-widget-send-button-wrapper,[class*="whatsapp" i],[id*="whatsapp" i],#tawk-bubble-container,#tidio-chat,#hubspot-messages-iframe-container,#fc_frame,' +
+      '#zsiq_float,.zsiq_floatmain,.zsiq_flt_rel,#crisp-chatbox,#chat-widget-container,.intercom-lightweight-app,#intercom-container,#botpress-webchat,.bpFab,' +
+      '#chatway_widget_app,iframe[title*="chat" i],iframe[src*="chat"],[class*="chatbot" i],[id*="chatbot" i]';
+    function label(el) { return (el.id || "") + " " + (typeof el.className === "string" ? el.className : "") + " " + (el.getAttribute("aria-label") || ""); }
+    function fixedRoot(el) { /* climb to the fixed container that holds this element */
+      var best = null;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.id === "peopleos-app" || el.id === "peopleos-portal") return null;
+        var p = getComputedStyle(el).position;
+        if (p === "fixed" || p === "sticky") best = el;
+        el = el.parentElement;
+      }
+      return best;
+    }
+    function okToHide(el) {
+      if (!el || el.__posHidden || KEEP.test(label(el))) return false;
+      var r = el.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+      if (r.width > Math.min(520, W * 0.9) || r.height > H * 0.9) return false;      /* full-width bars (cookie, fraud alert) stay */
+      if (r.bottom < H - 260) return false;                                          /* only the bottom area */
+      var txt = (el.textContent || "").slice(0, 400);
+      if (KEEP.test(txt)) return false;
+      return true;
+    }
+    function hide(el) { el.__posHidden = true; el.style.setProperty("display", "none", "important"); }
+    function sweep() {
+      try {
+        document.querySelectorAll(KNOWN).forEach(function (n) { var f = fixedRoot(n); if (f && okToHide(f)) hide(f); });
+        var W = window.innerWidth, H = window.innerHeight;
+        for (var round = 0; round < 6; round++) {
+          var found = false;
+          [[24, 24], [60, 40], [W - 24, 24], [W - 60, 40], [W - 160, 90], [W - 100, 140]].forEach(function (pt) {
+            var el = document.elementFromPoint(pt[0], H - pt[1]); var f = fixedRoot(el);
+            if (f && okToHide(f)) { hide(f); found = true; }
+          });
+          if (!found) break;
+        }
+      } catch (e) { }
+    }
+    var st = document.createElement("style");
+    st.textContent = "html.peopleos-host .joinchat,html.peopleos-host #ht-ctc-chat,html.peopleos-host .qlwapp,html.peopleos-host .wa__btn_popup{display:none!important}";
+    document.head.appendChild(st);
+    sweep(); [500, 1500, 3000, 6000, 10000, 20000, 40000].forEach(function (t) { setTimeout(sweep, t); });
+    window.addEventListener("resize", sweep, { passive: true });
   }
 
   /* ── website header on this page: solid background, never covering PeopleOS ── */
